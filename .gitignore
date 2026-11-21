@@ -8,3 +8,5 @@ dist/
 .git-backup/
 
 .next/
+
+out/
