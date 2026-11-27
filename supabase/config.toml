@@ -1,0 +1,7 @@
+project_id = "nsaoexmopgopexuyytqr"
+
+[functions.public-catalog]
+verify_jwt = false
+
+[functions.public-site-content]
+verify_jwt = false

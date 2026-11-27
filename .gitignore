@@ -10,3 +10,5 @@ dist/
 .next/
 
 out/
+
+supabase/.temp/
