@@ -9,6 +9,54 @@ export async function fetchPublicCatalog(): Promise<PublicProduct[]> {
   return data.products as PublicProduct[]
 }
 
+export type CreateOrderInput = {
+  customer_name: string
+  customer_phone: string
+  fulfilment: 'home_delivery' | 'self_pickup'
+  delivery_address: string | null
+  needed_by: string
+  customer_notes: string | null
+  payment_method: 'upi' | 'pickup'
+  submission_key: string
+  turnstile_token: string
+  items: { slug: string; quantity: number }[]
+}
+
+export type CreatedOrder = {
+  order_number: string
+  subtotal: number
+  items: { product_name: string; quantity: number; unit_price: number; line_total: number }[]
+  duplicate: boolean
+}
+
+export async function createCustomerOrder(input: CreateOrderInput): Promise<CreatedOrder> {
+  const { data, error } = await getSupabaseBrowserClient().functions.invoke('create-order', { method: 'POST', body: input })
+  if (error) {
+    let message = 'We could not place your order right now. Your bag is still saved; please try again.'
+    let code = 'order_failed'
+    try {
+      const response = error.context
+      if (response instanceof Response) {
+        const result = await response.clone().json() as { error?: { code?: unknown; message?: unknown } }
+        if (typeof result.error?.message === 'string') message = result.error.message
+        if (typeof result.error?.code === 'string') code = result.error.code
+      }
+    } catch { /* Keep the safe fallback for non-JSON function/network errors. */ }
+    throw Object.assign(new Error(message), { code })
+  }
+  if (!data || typeof data !== 'object' || typeof data.order_number !== 'string' || typeof data.subtotal !== 'number' || !Number.isFinite(data.subtotal) || !Array.isArray(data.items) || data.items.length === 0) {
+    throw new Error('We could not confirm your order. Your bag is still saved; please try again.')
+  }
+  if (!data.items.every((item: unknown) => typeof item === 'object' && item !== null &&
+    typeof (item as CreatedOrder['items'][number]).product_name === 'string' &&
+    Number.isSafeInteger((item as CreatedOrder['items'][number]).quantity) &&
+    typeof (item as CreatedOrder['items'][number]).unit_price === 'number' && Number.isFinite((item as CreatedOrder['items'][number]).unit_price) &&
+    typeof (item as CreatedOrder['items'][number]).line_total === 'number' && Number.isFinite((item as CreatedOrder['items'][number]).line_total))) {
+    throw new Error('We could not confirm your order. Your bag is still saved; please try again.')
+  }
+  return data as CreatedOrder
+}
+
 export function toStorefrontProduct(product: PublicProduct): Product {
   return {
     // Keep the stable slug as the cart key so existing local carts remain compatible.

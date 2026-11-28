@@ -52,17 +52,14 @@ Do not assume other schema details. Inspect and verify them before relying on th
 
 ## Current repository state
 
-- The GitHub clone contains the approved frontend and Cloudflare static export configuration.
-- Supabase JS dependency and a browser client utility are now present.
+- The approved storefront is connected to the public catalog and public site-content Edge Functions. The owner confirmed the seed migration was applied, the public functions deployed, and the endpoints returned 8 products and 9 content entries.
+- The base `site_content` migration and Phase 2 seed migration are applied in the intended Supabase project.
 - `.env.example` documents browser-safe public configuration; never display or commit `.env.local` values.
-- Supabase Edge Function configuration, shared helpers, and two public GET-only functions are prepared locally.
-- The base `site_content` migration has been applied by the owner. The Phase 2 product/content seed migration remains unapplied.
-- The storefront now calls the public catalog and public site-content Edge Functions; confirm those functions are deployed and public build environment variables are configured before expecting live data.
-- Checkout and homepage order forms are frontend previews only.
-- The custom cake inquiry form is frontend-only.
-- No admin login or dashboard exists.
-- The approved storefront layout remains intact; product/menu and selected public copy are sourced from Supabase with local copy used while content loads or if it is unavailable.
-- Dependency installation reported two vulnerabilities; do not attempt automatic fixes without authorization.
+- Phase 3A order creation migrations have been manually applied to Supabase and verified. The `create-order` Edge Function is deployed to production, with required Edge Function secrets configured.
+- The latest local checkout and Turnstile frontend code has not yet been included in a Cloudflare Pages production build. Live checkout testing remains pending that build.
+- The order form and checkout preserve the approved layout. Payment remains pending for manual confirmation; no payment gateway is integrated.
+- Custom cake inquiry submission is still frontend-only. No admin login or dashboard exists.
+- Dependency installation previously reported two vulnerabilities; do not attempt automatic fixes without authorization.
 
 Recheck the repository before implementation because this state can change.
 
@@ -80,4 +77,4 @@ Recheck the repository before implementation because this state can change.
 
 ## Current phase
 
-Phase 2 storefront integration is implemented locally. Review `docs/PHASE2_CHECKPOINT.md`; do not apply its seed migration or deploy functions without the owner's approval.
+Phase 3A backend migrations and the `create-order` Edge Function are live. See `docs/PHASE3A_CHECKPOINT.md`; the latest storefront checkout/Turnstile frontend release and production checkout testing are still pending.

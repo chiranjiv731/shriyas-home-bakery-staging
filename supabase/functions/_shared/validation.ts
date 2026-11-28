@@ -43,7 +43,7 @@ export function positiveInteger(value: unknown, field: string, max = 100): numbe
   return value;
 }
 export function isUuid(value: unknown): value is string { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
-export function isPhone(value: unknown): value is string { return typeof value === "string" && /^[+\d][\d\s()-]{7,19}$/.test(value.trim()); }
+export function isPhone(value: unknown): value is string { return typeof value === "string" && /^[+0-9][0-9 ()-]{7,23}$/.test(value.trim()); }
 export function isIsoDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
