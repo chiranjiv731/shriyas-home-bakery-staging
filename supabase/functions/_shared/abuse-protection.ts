@@ -1,6 +1,9 @@
 type TurnstileResult = 'verified' | 'rejected' | 'unavailable'
 
-export async function verifyTurnstile(token: string): Promise<TurnstileResult> {
+export async function verifyTurnstile(
+  token: string,
+  expectedAction = 'create_order',
+): Promise<TurnstileResult> {
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
   const allowedHostnames = (Deno.env.get('TURNSTILE_ALLOWED_HOSTNAMES') ?? '')
     .split(',')
@@ -27,7 +30,7 @@ export async function verifyTurnstile(token: string): Promise<TurnstileResult> {
       return 'rejected'
     }
     if (typeof verification.hostname !== 'string' || !allowedHostnames.includes(verification.hostname.toLowerCase())) return 'rejected'
-    if (verification.action !== 'create_order') return 'rejected'
+    if (verification.action !== expectedAction) return 'rejected'
     return 'verified'
   } catch {
     return 'unavailable'

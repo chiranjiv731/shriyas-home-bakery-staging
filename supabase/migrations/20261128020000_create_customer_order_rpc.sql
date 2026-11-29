@@ -98,7 +98,9 @@ BEGIN
     IF v_existing_order.customer_name IS DISTINCT FROM pg_catalog.btrim(p_customer_name)
       OR v_existing_order.customer_phone IS DISTINCT FROM pg_catalog.btrim(p_customer_phone)
       OR v_existing_order.fulfilment IS DISTINCT FROM p_fulfilment
-      OR v_existing_order.delivery_address IS DISTINCT FROM CASE WHEN p_fulfilment = 'home_delivery' THEN pg_catalog.btrim(p_delivery_address) ELSE NULL END
+      OR v_existing_order.delivery_address IS DISTINCT FROM (
+        CASE WHEN p_fulfilment = 'home_delivery' THEN pg_catalog.btrim(p_delivery_address) ELSE NULL END
+      )
       OR v_existing_order.needed_by IS DISTINCT FROM p_needed_by
       OR v_existing_order.customer_notes IS DISTINCT FROM NULLIF(pg_catalog.btrim(p_customer_notes), '')
       OR v_existing_order.payment_method IS DISTINCT FROM p_payment_method THEN

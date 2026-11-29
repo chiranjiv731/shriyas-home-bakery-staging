@@ -1,0 +1,183 @@
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+export type InquiryStatus = "new" | "contacted" | "quoted" | "accepted" | "declined" | "converted";
+export type OrderStatus = "new" | "accepted" | "preparing" | "ready" | "out_for_delivery" | "completed" | "cancelled";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+export type OrderFulfilment = "home_delivery" | "self_pickup";
+
+export type InquiryListItem = {
+  id: string;
+  reference_number: string;
+  customer_name: string;
+  customer_phone: string;
+  occasion: string;
+  flavour: string | null;
+  size_label: string | null;
+  preferred_date: string;
+  status: InquiryStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type InquiryDetail = InquiryListItem & {
+  cake_message: string | null;
+  instructions: string | null;
+  admin_notes: string | null;
+};
+
+export type InquiryListResponse = {
+  inquiries: InquiryListItem[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+};
+
+export type AdminOrderSummary = {
+  id: string;
+  order_number: string;
+  customer_name: string;
+  order_status: OrderStatus;
+  payment_status: PaymentStatus;
+  needed_by: string | null;
+  fulfilment: OrderFulfilment;
+  subtotal: number;
+  total: number;
+  currency: string;
+  created_at: string;
+};
+
+export type AdminOrderItem = {
+  product_id: string | null;
+  product_slug: string | null;
+  product_name: string;
+  unit_label: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+};
+
+export type AdminOrderDetail = Omit<AdminOrderSummary, "created_at"> & {
+  customer_phone: string | null;
+  delivery_address: string | null;
+  customer_notes: string | null;
+  payment_method: string;
+  delivery_fee: number;
+  updated_at: string;
+};
+
+export type AdminOrdersPage = {
+  orders: AdminOrderSummary[];
+  pagination: { limit: number; offset: number; total: number };
+};
+
+export type AdminOrderWithItems = { order: AdminOrderDetail; items: AdminOrderItem[] };
+
+export class AdminApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly code?: string) {
+    super(message);
+    this.name = "AdminApiError";
+  }
+}
+
+async function invoke<T>(functionPath: string, method: "GET" | "POST" = "GET", body?: Record<string, unknown>): Promise<T> {
+  const client = getSupabaseBrowserClient();
+  const { data, error } = await client.functions.invoke<T>(functionPath, { method, ...(body ? { body } : {}) });
+  if (error) {
+    const response = error.context instanceof Response ? error.context : null;
+    const status = response?.status;
+    let errorCode: string | undefined;
+    if (response) {
+      try {
+        const payload = await response.clone().json() as { error?: { code?: unknown } };
+        if (typeof payload.error?.code === "string") errorCode = payload.error.code;
+      } catch { /* Keep the safe fallback error when the response is not JSON. */ }
+    }
+    if (status === 401) {
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("admin:session-expired"));
+      await client.auth.signOut().catch(() => undefined);
+      throw new AdminApiError("Your session expired. Please sign in again.", status);
+    }
+    if (status === 403) throw new AdminApiError("This account is not authorized to access admin tools.", status, errorCode);
+    if (status === 404) {
+      const isOrderFunction = functionPath.startsWith("admin-orders") || functionPath === "admin-order-update";
+      throw new AdminApiError(isOrderFunction ? "Order not found." : "Inquiry not found.", status, errorCode);
+    }
+    if (status === 409) {
+      const message = errorCode === "invalid_transition"
+        ? "This order cannot be changed to that status."
+        : "This order changed after you opened it. Reload it before trying again.";
+      throw new AdminApiError(message, status, errorCode);
+    }
+    throw new AdminApiError("The request could not be completed. Please try again.", status, errorCode);
+  }
+  if (data === null || data === undefined) throw new AdminApiError("The server returned an unexpected response.");
+  return data;
+}
+
+export async function verifyAdminAccess(): Promise<void> {
+  const result = await invoke<{ isAdmin: boolean }>("admin-check", "POST", {});
+  if (result.isAdmin !== true) throw new AdminApiError("This account is not authorized to use the admin dashboard.", 403, "forbidden");
+}
+
+export async function fetchAdminOrders(options: {
+  limit: number;
+  offset: number;
+  orderStatus?: OrderStatus;
+  paymentStatus?: PaymentStatus;
+}): Promise<AdminOrdersPage> {
+  const params = new URLSearchParams({ limit: String(options.limit), offset: String(options.offset) });
+  if (options.orderStatus) params.set("order_status", options.orderStatus);
+  if (options.paymentStatus) params.set("payment_status", options.paymentStatus);
+  return invoke<AdminOrdersPage>(`admin-orders?${params.toString()}`);
+}
+
+export async function fetchAdminOrderDetails(orderId: string): Promise<AdminOrderWithItems> {
+  const params = new URLSearchParams({ order_id: orderId });
+  return invoke<AdminOrderWithItems>(`admin-orders?${params.toString()}`);
+}
+
+export type AdminOrderUpdateInput =
+  | { order_id: string; expected_updated_at: string; action: "order_status"; value: OrderStatus }
+  | { order_id: string; expected_updated_at: string; action: "payment_status"; value: PaymentStatus }
+  | { order_id: string; expected_updated_at: string; action: "admin_notes"; value: string | null };
+
+export type AdminOrderUpdateResult = {
+  order_id: string;
+  action: AdminOrderUpdateInput["action"];
+  value: OrderStatus | PaymentStatus | string | null;
+  updated_at: string;
+};
+
+export async function updateAdminOrder(input: AdminOrderUpdateInput): Promise<AdminOrderUpdateResult> {
+  return invoke<AdminOrderUpdateResult>("admin-order-update", "POST", input);
+}
+
+export function listAdminInquiries(options: {
+  page: number;
+  pageSize: number;
+  search: string;
+  status: string;
+}): Promise<InquiryListResponse> {
+  const params = new URLSearchParams({
+    page: String(options.page),
+    pageSize: String(options.pageSize),
+    sort: "created_at",
+    order: "desc",
+  });
+  if (options.search) params.set("search", options.search);
+  if (options.status) params.set("status", options.status);
+  return invoke<InquiryListResponse>(`admin-inquiries?${params.toString()}`);
+}
+
+export async function getAdminInquiry(id: string): Promise<InquiryDetail> {
+  const params = new URLSearchParams({ id });
+  const result = await invoke<{ inquiry: InquiryDetail }>(`admin-inquiry-detail?${params.toString()}`);
+  return result.inquiry;
+}
+
+export async function updateAdminInquiry(input: {
+  id: string;
+  status?: InquiryStatus;
+  admin_notes?: string | null;
+}): Promise<InquiryDetail> {
+  const result = await invoke<{ inquiry: InquiryDetail }>("admin-update-inquiry", "POST", input);
+  return result.inquiry;
+}

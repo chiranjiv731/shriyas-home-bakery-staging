@@ -1,4 +1,4 @@
-project_id = "nsaoexmopgopexuyytqr"
+project_id = "qffosggofcmxwugatmiq"
 
 [functions.public-catalog]
 verify_jwt = false
@@ -8,3 +8,24 @@ verify_jwt = false
 
 [functions.create-order]
 verify_jwt = false
+
+[functions.create-custom-cake-inquiry]
+verify_jwt = false
+
+[functions.admin-inquiries]
+verify_jwt = true
+
+[functions.admin-inquiry-detail]
+verify_jwt = true
+
+[functions.admin-update-inquiry]
+verify_jwt = true
+
+[functions.admin-check]
+verify_jwt = true
+
+[functions.admin-orders]
+verify_jwt = true
+
+[functions.admin-order-update]
+verify_jwt = true

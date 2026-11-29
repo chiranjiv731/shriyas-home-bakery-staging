@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-export function TurnstileChallenge({ onToken, resetVersion }: { onToken: (token: string) => void; resetVersion: number }) {
+export function TurnstileChallenge({ onToken, resetVersion, action = 'create_order', purpose = 'order' }: { onToken: (token: string) => void; resetVersion: number; action?: string; purpose?: 'order' | 'inquiry' }) {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? ''
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetIdRef = useRef<string | null>(null)
@@ -33,7 +33,7 @@ export function TurnstileChallenge({ onToken, resetVersion }: { onToken: (token:
     try {
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
-        action: 'create_order',
+        action,
         callback: (token) => { setFailed(false); onToken(token) },
         'expired-callback': () => onToken(''),
         'error-callback': () => { onToken(''); setFailed(true) },
@@ -41,7 +41,7 @@ export function TurnstileChallenge({ onToken, resetVersion }: { onToken: (token:
     } catch {
       setFailed(true)
     }
-  }, [onToken, scriptReady, siteKey])
+  }, [action, onToken, scriptReady, siteKey])
 
   useEffect(() => {
     const widgetId = widgetIdRef.current
@@ -61,6 +61,6 @@ export function TurnstileChallenge({ onToken, resetVersion }: { onToken: (token:
       <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={() => setScriptReady(true)} onError={() => setFailed(true)} />
       <div ref={containerRef} />
       {failed && <small role="alert">Secure verification is unavailable. Please try again later.</small>}
-    </> : <small role="alert">Secure verification is not configured. Orders cannot be submitted yet.</small>}
+    </> : <small role="alert">Secure verification is not configured. {purpose === 'inquiry' ? 'Cake inquiries' : 'Orders'} cannot be submitted yet.</small>}
   </div>
 }

@@ -57,6 +57,45 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
   return data as CreatedOrder
 }
 
+export type CreateCustomCakeInquiryInput = {
+  customer_name: string
+  customer_phone: string
+  occasion: string
+  flavour: string | null
+  size_label: string | null
+  preferred_date: string
+  cake_message: string | null
+  instructions: string | null
+  turnstile_token: string
+}
+
+export type CreatedCustomCakeInquiry = { reference_number: string }
+
+export async function createCustomCakeInquiry(
+  input: CreateCustomCakeInquiryInput,
+): Promise<CreatedCustomCakeInquiry> {
+  const { data, error } = await getSupabaseBrowserClient().functions.invoke(
+    'create-custom-cake-inquiry',
+    { method: 'POST', body: input },
+  )
+  if (error) {
+    let message = 'We could not confirm your inquiry. Please contact the bakery before trying again.'
+    try {
+      const response = error.context
+      if (response instanceof Response) {
+        const result = await response.clone().json() as { error?: { message?: unknown } }
+        if (typeof result.error?.message === 'string') message = result.error.message
+      }
+    } catch { /* Use the generic message for network and non-JSON errors. */ }
+    throw new Error(message)
+  }
+  if (!data || typeof data !== 'object' ||
+    typeof data.reference_number !== 'string' || !data.reference_number.trim()) {
+    throw new Error('We could not confirm your inquiry. Please contact the bakery before sending it again.')
+  }
+  return { reference_number: data.reference_number }
+}
+
 export function toStorefrontProduct(product: PublicProduct): Product {
   return {
     // Keep the stable slug as the cart key so existing local carts remain compatible.

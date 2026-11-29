@@ -6,8 +6,8 @@ import { TurnstileChallenge } from '@/components/turnstile-challenge'
 import { ArrowDown, ArrowLeft, ArrowRight, Bike, CalendarDays, Check, ChevronDown, Heart, Instagram, MapPin, Menu as MenuIcon, MessageCircle, Minus, Phone, Plus, Search, ShoppingBag, Sparkles, X } from 'lucide-react'
 import { bakery, siteContentDefaults } from '@/lib/config'
 import { categories, type Product } from '@/lib/products'
-import { createCustomerOrder, fetchPublicCatalog, fetchPublicSiteContent, mergePublicSiteContent, toStorefrontProduct } from '@/lib/supabase/public-api'
-import type { CreateOrderInput } from '@/lib/supabase/public-api'
+import { createCustomerOrder, createCustomCakeInquiry, fetchPublicCatalog, fetchPublicSiteContent, mergePublicSiteContent, toStorefrontProduct } from '@/lib/supabase/public-api'
+import type { CreateCustomCakeInquiryInput, CreateOrderInput } from '@/lib/supabase/public-api'
 
 type CartLine = { product: Product; quantity: number; option?: string; unitPrice: number }
 type View = 'home' | 'menu' | 'checkout' | 'confirmation'
@@ -294,4 +294,84 @@ function ContactOrder({cart,itemCount,subtotal,whatsappOrderUrl,minDate,onSubmit
     </form>
   </div></section>
 }
-function CustomCakeModal({onClose}:{onClose:()=>void}) {const [submitted,setSubmitted]=useState(false);return <div className="overlay modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="custom-modal"><button className="modal-close icon-button" aria-label="Close custom cake form" onClick={onClose}><X/></button>{submitted?<div className="custom-success"><span className="success-icon"><Check size={24}/></span><span className="eyebrow">PREVIEW REQUEST SAVED</span><h2>Your idea sounds lovely.</h2><p>This request is only a preview in Phase 1. In Phase 2, it can be sent to the bakery.</p><button className="button button-dark" onClick={onClose}>Lovely, thank you <Heart size={16}/></button></div>:<><span className="eyebrow">SOMETHING MADE JUST FOR YOU</span><h2>Let&apos;s dream up your cake.</h2><p>Tell us a little about your celebration and we&apos;ll imagine the rest.</p><form className="custom-form" onSubmit={e=>{e.preventDefault();setSubmitted(true)}}><div className="form-grid"><label className="field">Your name<input required name="name" placeholder="Your name"/></label><label className="field">Phone number<input required name="phone" type="tel" maxLength={24} pattern="[+0-9][0-9 ()-]{7,23}" placeholder="+91 98765 43210"/></label><label className="field">The occasion<input required name="occasion" placeholder="Birthday, anniversary..."/></label><label className="field">Cake flavour<select name="flavour" defaultValue=""><option value="" disabled>Choose a flavour</option><option>Chocolate truffle</option><option>Vanilla</option><option>Red velvet</option><option>Lotus Biscoff</option><option>Something else</option></select></label><label className="field">Cake size<select name="size" defaultValue=""><option value="" disabled>Choose a size</option><option>½ kg · serves 6–8</option><option>1 kg · serves 10–12</option></select></label><label className="field">Preferred date<input required name="date" type="date" min={new Date().toISOString().slice(0,10)}/></label><label className="field wide">Cake message<input name="message" placeholder="What should we write on it?"/></label><label className="field wide">Additional instructions<textarea name="instructions" rows={2} placeholder="Colours, design ideas, allergies..."/></label></div><button className="button button-dark" type="submit">Send preview request <ArrowRight size={16}/></button><small>Preview only · no request is sent yet</small></form></>}</div></div>}
+function CustomCakeModal({onClose}:{onClose:()=>void}) {
+  const [submitted, setSubmitted] = useState(false)
+  const [referenceNumber, setReferenceNumber] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetVersion, setTurnstileResetVersion] = useState(0)
+  const submittingRef = useRef(false)
+
+  async function submitInquiry(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submittingRef.current) return
+    if (!turnstileToken) {
+      setError('Please complete secure verification before sending your inquiry.')
+      return
+    }
+    const data = new FormData(event.currentTarget)
+    const input: CreateCustomCakeInquiryInput = {
+      customer_name: String(data.get('name') ?? ''),
+      customer_phone: String(data.get('phone') ?? ''),
+      occasion: String(data.get('occasion') ?? ''),
+      flavour: String(data.get('flavour') ?? '') || null,
+      size_label: String(data.get('size') ?? '') || null,
+      preferred_date: String(data.get('date') ?? ''),
+      cake_message: String(data.get('message') ?? '') || null,
+      instructions: String(data.get('instructions') ?? '') || null,
+      turnstile_token: turnstileToken,
+    }
+
+    submittingRef.current = true
+    setIsSubmitting(true)
+    setError('')
+    try {
+      const result = await createCustomCakeInquiry(input)
+      setReferenceNumber(result.reference_number)
+      setSubmitted(true)
+    } catch (submissionError) {
+      setError(submissionError instanceof Error
+        ? submissionError.message
+        : 'We could not send your inquiry. Please try again.')
+    } finally {
+      submittingRef.current = false
+      setIsSubmitting(false)
+      setTurnstileToken('')
+      setTurnstileResetVersion((version) => version + 1)
+    }
+  }
+
+  return <div className="overlay modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSubmitting) onClose() }}>
+    <div className="custom-modal">
+      <button className="modal-close icon-button" aria-label="Close custom cake form" onClick={onClose} disabled={isSubmitting}><X/></button>
+      {submitted ? <div className="custom-success">
+        <span className="success-icon"><Check size={24}/></span><span className="eyebrow">INQUIRY RECEIVED</span>
+        <h2>Your idea sounds lovely.</h2><p>The bakery has received your request. We’ll be in touch to discuss the details.</p>
+        <p className="customer-recap">REFERENCE NUMBER · <strong>{referenceNumber}</strong></p>
+        <button className="button button-dark" onClick={onClose}>Lovely, thank you <Heart size={16}/></button>
+      </div> : <>
+        <span className="eyebrow">SOMETHING MADE JUST FOR YOU</span><h2>Let&apos;s dream up your cake.</h2>
+        <p>Tell us a little about your celebration and we&apos;ll imagine the rest.</p>
+        <form className="custom-form" onSubmit={submitInquiry} aria-busy={isSubmitting}>
+          <div className="form-grid">
+            <label className="field">Your name<input required name="name" maxLength={100} placeholder="Your name"/></label>
+            <label className="field">Phone number<input required name="phone" type="tel" maxLength={24} pattern="[+0-9][0-9 ()-]{7,23}" placeholder="+91 98765 43210"/></label>
+            <label className="field">The occasion<input required name="occasion" maxLength={120} placeholder="Birthday, anniversary..."/></label>
+            <label className="field">Cake flavour<select name="flavour" defaultValue=""><option value="">Choose a flavour</option><option>Chocolate truffle</option><option>Vanilla</option><option>Red velvet</option><option>Lotus Biscoff</option><option>Something else</option></select></label>
+            <label className="field">Cake size<select name="size" defaultValue=""><option value="">Choose a size</option><option>½ kg · serves 6–8</option><option>1 kg · serves 10–12</option></select></label>
+            <label className="field">Preferred date<input required name="date" type="date" min={new Date().toISOString().slice(0,10)}/></label>
+            <label className="field wide">Cake message<input name="message" maxLength={150} placeholder="What should we write on it?"/></label>
+            <label className="field wide">Additional instructions<textarea name="instructions" rows={2} maxLength={1500} placeholder="Colours, design ideas, allergies..."/></label>
+          </div>
+          <TurnstileChallenge action="custom_cake_inquiry" purpose="inquiry" onToken={setTurnstileToken} resetVersion={turnstileResetVersion}/>
+          {error && <p className="order-submit-message" role="alert">{error}</p>}
+          <button className="button button-dark" type="submit" disabled={isSubmitting || !turnstileToken}>
+            {isSubmitting ? 'Sending inquiry…' : 'Send cake inquiry'} <ArrowRight size={16}/>
+          </button>
+          <small>Your request will be sent securely to the bakery.</small>
+        </form>
+      </>}
+    </div>
+  </div>
+}

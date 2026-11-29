@@ -1,6 +1,6 @@
 export const MAX_JSON_BYTES = 32 * 1024;
 export function isPlainObject(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
-export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+export async function readJsonObject(request: Request, timeoutMs?: number): Promise<Record<string, unknown>> {
   const contentLength = request.headers.get("content-length");
   if (contentLength !== null && Number.isFinite(Number(contentLength)) && Number(contentLength) > MAX_JSON_BYTES) {
     throw new Error("Request body too large");
@@ -10,9 +10,40 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
   if (!reader) throw new Error("Invalid JSON");
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let timedOut = false;
+  const deadline = timeoutMs === undefined ? null : Date.now() + timeoutMs;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      let result: ReadableStreamReadResult<Uint8Array>;
+      if (deadline === null) {
+        result = await reader.read();
+      } else {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) {
+          timedOut = true;
+          void reader.cancel().catch(() => {});
+          throw new Error("Request body timed out");
+        }
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          result = await Promise.race([
+            reader.read(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error("Request body timed out")), remainingMs);
+            }),
+          ]);
+        } catch (error) {
+          if (error instanceof Error && error.message === "Request body timed out") {
+            timedOut = true;
+            void reader.cancel().catch(() => {});
+          }
+          throw error;
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      }
+      const { done, value } = result;
       if (done) break;
       totalBytes += value.byteLength;
       if (totalBytes > MAX_JSON_BYTES) {
@@ -22,7 +53,7 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
       chunks.push(value);
     }
   } finally {
-    reader.releaseLock();
+    if (!timedOut) reader.releaseLock();
   }
 
   const bytes = new Uint8Array(totalBytes);
