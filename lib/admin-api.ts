@@ -70,6 +70,31 @@ export type AdminOrdersPage = {
 
 export type AdminOrderWithItems = { order: AdminOrderDetail; items: AdminOrderItem[] };
 
+export type AdminProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  category: "Bakes" | "Desserts" | "Cookies" | "Sweets";
+  description: string;
+  price: number;
+  unit_label: string;
+  image_url: string;
+  image_alt: string | null;
+  badge: string | null;
+  sort_order: number;
+  is_available: boolean;
+  is_visible: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminProductsPage = {
+  products: AdminProduct[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+};
+
+export type AdminProductInput = Omit<AdminProduct, "id" | "created_at" | "updated_at">;
+
 export class AdminApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string) {
     super(message);
@@ -77,17 +102,19 @@ export class AdminApiError extends Error {
   }
 }
 
-async function invoke<T>(functionPath: string, method: "GET" | "POST" = "GET", body?: Record<string, unknown>): Promise<T> {
+async function invoke<T>(functionPath: string, method: "GET" | "POST" = "GET", body?: Record<string, unknown> | FormData): Promise<T> {
   const client = getSupabaseBrowserClient();
   const { data, error } = await client.functions.invoke<T>(functionPath, { method, ...(body ? { body } : {}) });
   if (error) {
     const response = error.context instanceof Response ? error.context : null;
     const status = response?.status;
     let errorCode: string | undefined;
+    let errorMessage: string | undefined;
     if (response) {
       try {
-        const payload = await response.clone().json() as { error?: { code?: unknown } };
+        const payload = await response.clone().json() as { error?: { code?: unknown; message?: unknown } };
         if (typeof payload.error?.code === "string") errorCode = payload.error.code;
+        if (typeof payload.error?.message === "string") errorMessage = payload.error.message;
       } catch { /* Keep the safe fallback error when the response is not JSON. */ }
     }
     if (status === 401) {
@@ -96,11 +123,21 @@ async function invoke<T>(functionPath: string, method: "GET" | "POST" = "GET", b
       throw new AdminApiError("Your session expired. Please sign in again.", status);
     }
     if (status === 403) throw new AdminApiError("This account is not authorized to access admin tools.", status, errorCode);
+    if (status === 400 && functionPath === "admin-products" && errorCode === "invalid_product") {
+      const message = errorMessage === "The product contains unsupported fields."
+        ? errorMessage
+        : "Product details were not accepted. Check the form fields and try again.";
+      throw new AdminApiError(message, status, errorCode);
+    }
     if (status === 404) {
       const isOrderFunction = functionPath.startsWith("admin-orders") || functionPath === "admin-order-update";
-      throw new AdminApiError(isOrderFunction ? "Order not found." : "Inquiry not found.", status, errorCode);
+      const isProductFunction = functionPath.startsWith("admin-products");
+      throw new AdminApiError(isOrderFunction ? "Order not found." : isProductFunction ? "Product not found." : "Inquiry not found.", status, errorCode);
     }
     if (status === 409) {
+      if (errorCode === "product_slug_conflict") throw new AdminApiError("A product already uses that slug.", status, errorCode);
+      if (errorCode === "product_conflict") throw new AdminApiError(errorMessage ?? "The product conflicts with an existing record. Please review the values and try again.", status, errorCode);
+      if (errorCode === "image_in_use") throw new AdminApiError("This image is still used by a product.", status, errorCode);
       const message = errorCode === "invalid_transition"
         ? "This order cannot be changed to that status."
         : "This order changed after you opened it. Reload it before trying again.";
@@ -180,4 +217,42 @@ export async function updateAdminInquiry(input: {
 }): Promise<InquiryDetail> {
   const result = await invoke<{ inquiry: InquiryDetail }>("admin-update-inquiry", "POST", input);
   return result.inquiry;
+}
+
+export async function listAdminProducts(options: {
+  page: number;
+  pageSize: number;
+  search: string;
+  category: string;
+  availability: "" | "available" | "unavailable";
+  visibility: "" | "visible" | "hidden";
+}): Promise<AdminProductsPage> {
+  const params = new URLSearchParams({ page: String(options.page), pageSize: String(options.pageSize) });
+  if (options.search) params.set("search", options.search);
+  if (options.category) params.set("category", options.category);
+  if (options.availability) params.set("availability", options.availability);
+  if (options.visibility) params.set("visibility", options.visibility);
+  return invoke<AdminProductsPage>(`admin-products?${params.toString()}`);
+}
+
+export function saveAdminProduct(action: "create", input: AdminProductInput): Promise<AdminProduct>;
+export function saveAdminProduct(action: "update", input: AdminProductInput & { id: string }): Promise<AdminProduct>;
+export async function saveAdminProduct(action: "create" | "update", input: AdminProductInput | (AdminProductInput & { id: string })): Promise<AdminProduct> {
+  const payload: Record<string, unknown> = { action, ...input };
+  // The backend intentionally treats a product's slug as immutable after creation.
+  if (action === "update") delete payload.slug;
+  const result = await invoke<{ product: AdminProduct }>("admin-products", "POST", payload);
+  return result.product;
+}
+
+export async function uploadAdminProductImage(file: File): Promise<{ path: string; url: string }> {
+  const form = new FormData();
+  form.set("action", "upload");
+  form.set("file", file);
+  const result = await invoke<{ image: { path: string; url: string } }>("admin-product-images", "POST", form);
+  return result.image;
+}
+
+export async function removeAdminProductImage(path: string): Promise<void> {
+  await invoke<{ removed: boolean }>("admin-product-images", "POST", { action: "remove", path });
 }
