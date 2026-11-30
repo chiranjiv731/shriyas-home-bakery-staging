@@ -1,13 +1,21 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { AdminApiError, listAdminInquiries, type InquiryListItem, type InquiryStatus } from '@/lib/admin-api'
 import { useAdminAuth } from '@/components/admin/admin-auth-provider'
 import { AdminNavigation } from '@/components/admin/admin-navigation'
 import OrdersDashboard from '@/components/admin/orders-dashboard'
+import MenuManagement from '@/components/admin/menu-management'
 
 const STATUS_OPTIONS: InquiryStatus[] = ['new', 'contacted', 'quoted', 'accepted', 'declined', 'converted']
 const PAGE_SIZE = 20
+type AdminView = 'orders' | 'inquiries' | 'menu'
+
+function getAdminViewFromLocation(): AdminView {
+  const requestedView = new URLSearchParams(window.location.search).get('view')
+  return requestedView === 'inquiries' || requestedView === 'menu' ? requestedView : 'orders'
+}
 
 function formatDate(value: string, includeTime = false) {
   const date = new Date(value)
@@ -40,7 +48,7 @@ function LoginScreen() {
 
   return <main className="admin-login-wrap">
     <section className="admin-login-card" aria-labelledby="admin-login-title">
-      <a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a>
+      <Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link>
       <p className="admin-eyebrow">BAKERY MANAGEMENT</p>
       <h1 id="admin-login-title">Admin sign in</h1>
       <p className="admin-muted">Sign in with your authorized bakery account to manage orders and cake inquiries.</p>
@@ -122,7 +130,7 @@ function Dashboard() {
 
   return <main className="admin-page">
     <header className="admin-topbar">
-      <a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a>
+      <Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link>
       <AdminNavigation active="inquiries" />
       <div className="admin-topbar-actions"><span>{session?.user.email}</span><button type="button" className="admin-button admin-button-quiet" onClick={() => void signOut()}>Sign out</button></div>
     </header>
@@ -154,11 +162,14 @@ function Dashboard() {
 
 export default function AdminHomePage() {
   const { session, loading, configError } = useAdminAuth()
-  const [view, setView] = useState<'orders' | 'inquiries'>('orders')
+  const [view, setView] = useState<AdminView>('orders')
   useEffect(() => {
-    setView(new URLSearchParams(window.location.search).get('view') === 'inquiries' ? 'inquiries' : 'orders')
+    const syncView = () => setView(getAdminViewFromLocation())
+    syncView()
+    window.addEventListener('popstate', syncView)
+    return () => window.removeEventListener('popstate', syncView)
   }, [])
   if (loading) return <main className="admin-login-wrap"><div className="admin-state" role="status">Checking sign-in…</div></main>
   if (configError && !session) return <main className="admin-login-wrap"><div className="admin-login-card"><p className="admin-eyebrow">BAKERY MANAGEMENT</p><h1>Admin sign in</h1><div className="admin-alert" role="alert">{configError}</div></div></main>
-  return session ? view === 'orders' ? <OrdersDashboard /> : <Dashboard /> : <LoginScreen />
+  return session ? view === 'orders' ? <OrdersDashboard /> : view === 'inquiries' ? <Dashboard /> : <MenuManagement /> : <LoginScreen />
 }

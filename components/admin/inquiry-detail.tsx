@@ -1,11 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { AdminApiError, getAdminInquiry, updateAdminInquiry, type InquiryDetail, type InquiryStatus } from '@/lib/admin-api'
 import { useAdminAuth } from '@/components/admin/admin-auth-provider'
 import { AdminNavigation } from '@/components/admin/admin-navigation'
 
 const STATUS_OPTIONS: InquiryStatus[] = ['new', 'contacted', 'quoted', 'accepted', 'declined', 'converted']
+const INQUIRY_LIST_HREF = '/admin?view=inquiries'
 
 function display(value: string | null | undefined) {
   return value && value.trim() ? value : '—'
@@ -113,14 +115,14 @@ export default function InquiryDetailPage() {
 
   if (authLoading) return <main className="admin-login-wrap"><div className="admin-state" role="status">Checking sign-in…</div></main>
   if (!session) return <SessionRequired message={configError ?? 'Sign in to the authorized admin account to view this inquiry.'} />
-  if (loading) return <main className="admin-page"><header className="admin-topbar"><a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a></header><section className="admin-content"><div className="admin-state" role="status">Loading inquiry…</div></section></main>
-  if (forbidden) return <main className="admin-page"><header className="admin-topbar"><a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a><a className="admin-button admin-button-quiet" href="/admin">Return to inquiries</a></header><section className="admin-content"><div className="admin-alert admin-alert-strong" role="alert">{error}</div><div className="admin-state"><h2>Access restricted</h2><p>This account is not authorized to view admin inquiries.</p></div></section></main>
-  if (!inquiry) return <main className="admin-page"><header className="admin-topbar"><a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a></header><section className="admin-content"><a className="admin-back" href="/admin">← Back to inquiries</a><div className="admin-alert" role="alert">{error ?? 'Inquiry details could not be loaded.'}<a href="/admin">Return to inquiries</a></div></section></main>
+  if (loading) return <main className="admin-page"><header className="admin-topbar"><Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link></header><section className="admin-content"><div className="admin-state" role="status">Loading inquiry…</div></section></main>
+  if (forbidden) return <main className="admin-page"><header className="admin-topbar"><Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link><Link className="admin-button admin-button-quiet" href={INQUIRY_LIST_HREF}>Return to inquiries</Link></header><section className="admin-content"><div className="admin-alert admin-alert-strong" role="alert">{error}</div><div className="admin-state"><h2>Access restricted</h2><p>This account is not authorized to view admin inquiries.</p></div></section></main>
+  if (!inquiry) return <main className="admin-page"><header className="admin-topbar"><Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link></header><section className="admin-content"><Link className="admin-back" href={INQUIRY_LIST_HREF}>← Back to inquiries</Link><div className="admin-alert" role="alert">{error ?? 'Inquiry details could not be loaded.'}<Link href={INQUIRY_LIST_HREF}>Return to inquiries</Link></div></section></main>
 
   return <main className="admin-page">
-    <header className="admin-topbar"><a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a><AdminNavigation active="inquiries" /><div className="admin-topbar-actions"><span>{session.user.email}</span><a className="admin-button admin-button-quiet" href="/admin">Inquiry list</a></div></header>
+    <header className="admin-topbar"><Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link><AdminNavigation active="inquiries" /><div className="admin-topbar-actions"><span>{session.user.email}</span><Link className="admin-button admin-button-quiet" href={INQUIRY_LIST_HREF}>Inquiry list</Link></div></header>
     <section className="admin-content admin-detail">
-      <a className="admin-back" href="/admin">← Back to inquiries</a>
+      <Link className="admin-back" href={INQUIRY_LIST_HREF}>← Back to inquiries</Link>
       <div className="admin-detail-heading"><div><p className="admin-eyebrow">CUSTOM CAKE INQUIRY</p><h1>{inquiry.customer_name}</h1><p className="admin-detail-ref">{inquiry.reference_number} · Submitted {formatDate(inquiry.created_at, true)}</p></div><span className={`admin-status admin-status-${inquiry.status}`}>{inquiry.status}</span></div>
       {(error || success) && <div className={`admin-alert ${error ? '' : 'admin-feedback'}`} role={error ? 'alert' : 'status'}>{error ?? success}</div>}
       <div className="admin-detail-grid">

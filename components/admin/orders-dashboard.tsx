@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AdminApiError,
@@ -235,7 +236,7 @@ export default function OrdersDashboard() {
 
   return <main className="admin-page">
     <header className="admin-topbar">
-      <a className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></a>
+      <Link className="admin-brand" href="/">Shriya&apos;s <span>Home Bakery</span></Link>
       <AdminNavigation active="orders" />
       <div className="admin-topbar-actions"><span>{session?.user.email}</span><button type="button" className="admin-button admin-button-quiet" onClick={() => void signOut()}>Sign out</button></div>
     </header>
