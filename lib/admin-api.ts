@@ -63,6 +63,14 @@ export type AdminOrderDetail = Omit<AdminOrderSummary, "created_at"> & {
   updated_at: string;
 };
 
+export type AdminPaymentSettings = {
+  upi_id: string | null;
+  qr_image_path: string | null;
+  qr_image_url: string | null;
+  upi_enabled: boolean;
+  updated_at: string;
+};
+
 export type AdminOrdersPage = {
   orders: AdminOrderSummary[];
   pagination: { limit: number; offset: number; total: number };
@@ -129,10 +137,18 @@ async function invoke<T>(functionPath: string, method: "GET" | "POST" = "GET", b
         : "Product details were not accepted. Check the form fields and try again.";
       throw new AdminApiError(message, status, errorCode);
     }
+    if (status === 400 && functionPath === "admin-payment-settings") {
+      const safePaymentMessages = new Set([
+        "Add a valid UPI ID and QR image before enabling UPI.",
+        "Payment settings could not be saved. Please try again.",
+      ]);
+      throw new AdminApiError(errorMessage && safePaymentMessages.has(errorMessage) ? errorMessage : "Payment settings were not accepted. Check the UPI ID and QR image.", status, errorCode);
+    }
     if (status === 404) {
       const isOrderFunction = functionPath.startsWith("admin-orders") || functionPath === "admin-order-update";
       const isProductFunction = functionPath.startsWith("admin-products");
-      throw new AdminApiError(isOrderFunction ? "Order not found." : isProductFunction ? "Product not found." : "Inquiry not found.", status, errorCode);
+      const isPaymentFunction = functionPath === "admin-payment-settings";
+      throw new AdminApiError(isOrderFunction ? "Order not found." : isProductFunction ? "Product not found." : isPaymentFunction ? "Payment settings could not be found." : "Inquiry not found.", status, errorCode);
     }
     if (status === 409) {
       if (errorCode === "product_slug_conflict") throw new AdminApiError("A product already uses that slug.", status, errorCode);
@@ -255,4 +271,26 @@ export async function uploadAdminProductImage(file: File): Promise<{ path: strin
 
 export async function removeAdminProductImage(path: string): Promise<void> {
   await invoke<{ removed: boolean }>("admin-product-images", "POST", { action: "remove", path });
+}
+export async function fetchAdminPaymentSettings(): Promise<AdminPaymentSettings> {
+  const result = await invoke<{ settings: AdminPaymentSettings }>("admin-payment-settings");
+  return result.settings;
+}
+
+export async function saveAdminPaymentSettings(input: { upi_id: string | null; upi_enabled: boolean }): Promise<AdminPaymentSettings> {
+  const result = await invoke<{ settings: AdminPaymentSettings }>("admin-payment-settings", "POST", { action: "save", ...input });
+  return result.settings;
+}
+
+export async function uploadAdminPaymentQr(file: File): Promise<AdminPaymentSettings> {
+  const form = new FormData();
+  form.set("action", "upload");
+  form.set("file", file);
+  const result = await invoke<{ settings: AdminPaymentSettings }>("admin-payment-settings", "POST", form);
+  return result.settings;
+}
+
+export async function removeAdminPaymentQr(): Promise<AdminPaymentSettings> {
+  const result = await invoke<{ settings: AdminPaymentSettings }>("admin-payment-settings", "POST", { action: "remove_qr" });
+  return result.settings;
 }
