@@ -7,14 +7,15 @@ import { useAdminAuth } from '@/components/admin/admin-auth-provider'
 import { AdminNavigation } from '@/components/admin/admin-navigation'
 import OrdersDashboard from '@/components/admin/orders-dashboard'
 import MenuManagement from '@/components/admin/menu-management'
+import PaymentSettings from '@/components/admin/payment-settings'
 
 const STATUS_OPTIONS: InquiryStatus[] = ['new', 'contacted', 'quoted', 'accepted', 'declined', 'converted']
 const PAGE_SIZE = 20
-type AdminView = 'orders' | 'inquiries' | 'menu'
+type AdminView = 'orders' | 'inquiries' | 'menu' | 'payments'
 
 function getAdminViewFromLocation(): AdminView {
   const requestedView = new URLSearchParams(window.location.search).get('view')
-  return requestedView === 'inquiries' || requestedView === 'menu' ? requestedView : 'orders'
+  return requestedView === 'inquiries' || requestedView === 'menu' || requestedView === 'payments' ? requestedView : 'orders'
 }
 
 function formatDate(value: string, includeTime = false) {
@@ -171,5 +172,5 @@ export default function AdminHomePage() {
   }, [])
   if (loading) return <main className="admin-login-wrap"><div className="admin-state" role="status">Checking sign-in…</div></main>
   if (configError && !session) return <main className="admin-login-wrap"><div className="admin-login-card"><p className="admin-eyebrow">BAKERY MANAGEMENT</p><h1>Admin sign in</h1><div className="admin-alert" role="alert">{configError}</div></div></main>
-  return session ? view === 'orders' ? <OrdersDashboard /> : view === 'inquiries' ? <Dashboard /> : <MenuManagement /> : <LoginScreen />
+  return session ? view === 'orders' ? <OrdersDashboard /> : view === 'inquiries' ? <Dashboard /> : view === 'menu' ? <MenuManagement /> : <PaymentSettings /> : <LoginScreen />
 }
